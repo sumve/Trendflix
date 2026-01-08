@@ -1,0 +1,16 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');
+
+body{
+    background-color: rgb(0, 0, 42);
+    align-items: center;
+    text-align: center;
+    color: white;
+    font-family: Inter;
+}
+
+.container{
+    background-color: rgb(38, 53, 76);
+    margin: 20px;
+    border-radius: 10px;
+}
+

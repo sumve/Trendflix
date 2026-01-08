@@ -1,0 +1,10 @@
+# Secrets
+.env
+*.env
+
+# Local scripts with keys
+add_posters.py
+
+# OS junk
+.DS_Store
+Thumbs.db

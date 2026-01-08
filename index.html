@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TrendFlix - Netflix Data Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #141414;
+            color: #e5e5e5;
+        }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1f1f1f; }
+        ::-webkit-scrollbar-thumb { background: #444; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #e50914; }
+        
+        .movie-card {
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        .movie-card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 10px 30px rgba(229, 9, 20, 0.3);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 md:p-8">
+
+    <div class="bg-gray-900 p-6 md:p-10 rounded-2xl shadow-2xl w-full max-w-7xl space-y-10 border border-gray-800">
+
+        <!-- Header -->
+        <header class="text-center space-y-2">
+            <h1 class="text-6xl font-black text-red-600 tracking-tighter uppercase">TrendFlix</h1>
+            <p class="text-gray-400 text-lg font-medium">Data Visualization Dashboard • Netflix Analytics</p>
+            <div id="stats-summary" class="text-sm text-gray-500 mt-2"></div>
+        </header>
+
+        <!-- Search and Filter Section -->
+        <section class="bg-gray-800/50 p-6 rounded-xl border border-gray-700 shadow-inner">
+            <h2 class="text-xl font-bold text-white mb-6 flex items-center gap-2">
+                <span class="w-2 h-6 bg-red-600 rounded-full"></span>
+                Filter & Explore
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="space-y-2">
+                    <label class="text-sm text-gray-400 font-semibold uppercase">Search Title</label>
+                    <input type="text" id="search-input" placeholder="Search movies/shows..."
+                           class="w-full p-3 rounded-lg bg-gray-900 border border-gray-700 text-white focus:ring-2 focus:ring-red-600 outline-none transition-all">
+                </div>
+                <div class="space-y-2">
+                    <label class="text-sm text-gray-400 font-semibold uppercase">Genre</label>
+                    <select id="genre-filter"
+                            class="w-full p-3 rounded-lg bg-gray-900 border border-gray-700 text-white focus:ring-2 focus:ring-red-600 outline-none transition-all cursor-pointer">
+                        <option value="">All Genres</option>
+                    </select>
+                </div>
+                <div class="space-y-2">
+                    <label class="text-sm text-gray-400 font-semibold uppercase">Release Year</label>
+                    <input type="number" id="year-filter" placeholder="e.g. 2021"
+                           class="w-full p-3 rounded-lg bg-gray-900 border border-gray-700 text-white focus:ring-2 focus:ring-red-600 outline-none transition-all">
+                </div>
+            </div>
+            <button id="reset-filters" class="mt-4 px-4 py-2 bg-red-600 hover:bg-red-700 rounded-lg text-white text-sm font-semibold transition-colors">
+                Reset Filters
+            </button>
+        </section>
+
+        <!-- Charts Grid -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- Genre Pie Chart -->
+            <div class="bg-gray-800/30 p-6 rounded-xl border border-gray-700 flex flex-col items-center">
+                <h3 class="text-lg font-bold mb-4 text-gray-300">Genre Distribution</h3>
+                <div class="w-full relative" style="height: 350px;">
+                    <canvas id="genreDistributionChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Top 10 Ratings -->
+            <div class="bg-gray-800/30 p-6 rounded-xl border border-gray-700 flex flex-col items-center">
+                <h3 class="text-lg font-bold mb-4 text-gray-300">Top 10 by IMDB Rating</h3>
+                <div class="w-full" style="height: 350px;">
+                    <canvas id="topRatedChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Line Chart -->
+            <div class="lg:col-span-2 bg-gray-800/30 p-6 rounded-xl border border-gray-700">
+                <h3 class="text-lg font-bold mb-4 text-gray-300 text-center">Releases Over Time</h3>
+                <div class="w-full" style="height: 300px;">
+                    <canvas id="showsPerYearChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- Results List -->
+        <section>
+            <h2 class="text-2xl font-bold text-white mb-4" id="results-header">All Titles</h2>
+            <div id="filtered-results" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                <p class="text-gray-500 col-span-full text-center py-8">Loading data...</p>
+            </div>
+            
+            <!-- Pagination Controls -->
+            <div id="pagination" class="mt-8 flex items-center justify-center gap-2 flex-wrap hidden">
+                <button id="first-page" class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded-lg border border-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                    First
+                </button>
+                <button id="prev-page" class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded-lg border border-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                    Previous
+                </button>
+                <div id="page-numbers" class="flex gap-2"></div>
+                <button id="next-page" class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded-lg border border-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                    Next
+                </button>
+                <button id="last-page" class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded-lg border border-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                    Last
+                </button>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        Chart.register(ChartDataLabels);
+
+        let netflixData = [];
+        let genreChart, topRatedChart, showsPerYearChart;
+        
+        // TMDB API Configuration
+        const TMDB_API_KEY = 'YOUR_TMDB_API_KEY_HERE'; // Replace with your TMDB API key
+        const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w500';
+        const posterCache = {};
+        
+        // Pagination variables
+        let currentPage = 1;
+        const itemsPerPage = 50;
+        let currentFilteredData = [];
+
+        function generateColors(count) {
+            return Array.from({length: count}, (_, i) => `hsl(${(i * 360 / count)}, 70%, 50%)`);
+        }
+
+        // Fetch poster from TMDB API
+        async function fetchPoster(title, year, type) {
+            if (!TMDB_API_KEY || TMDB_API_KEY === 'YOUR_TMDB_API_KEY_HERE') {
+                return null;
+            }
+
+            const cacheKey = `${title}_${year}`;
+            if (posterCache[cacheKey] !== undefined) {
+                return posterCache[cacheKey];
+            }
+
+            try {
+                // Clean up title for better matching
+                const cleanTitle = title.replace(/[:\-–—]/g, ' ').trim();
+                const searchTitle = encodeURIComponent(cleanTitle);
+                
+                // Determine media type (movie or tv)
+                const mediaType = type && type.toLowerCase().includes('tv') ? 'tv' : 'movie';
+                
+                // Search for the title
+                const searchUrl = `https://api.themoviedb.org/3/search/${mediaType}?api_key=${TMDB_API_KEY}&query=${searchTitle}${year ? `&year=${year}` : ''}`;
+                
+                const response = await fetch(searchUrl);
+                const data = await response.json();
+                
+                if (data.results && data.results.length > 0) {
+                    const result = data.results[0];
+                    const posterPath = result.poster_path;
+                    
+                    if (posterPath) {
+                        const fullPosterUrl = TMDB_IMAGE_BASE + posterPath;
+                        posterCache[cacheKey] = fullPosterUrl;
+                        console.log(`✓ Found poster for: ${title}`);
+                        return fullPosterUrl;
+                    }
+                }
+                
+                console.log(`✗ No poster found for: ${title}`);
+            } catch (error) {
+                console.error('Error fetching poster for:', title, error);
+            }
+            
+            posterCache[cacheKey] = null;
+            return null;
+        }
+
+        // Helper to add delay between API calls
+        function delay(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        function populateGenreFilter(data) {
+            const select = document.getElementById('genre-filter');
+            const genres = new Set();
+            data.forEach(item => {
+                const genreField = item.listed_in || item.genre || item.genres || item.categories || '';
+                if (genreField) {
+                    genreField.toString().split(',').forEach(g => {
+                        const trimmed = g.trim();
+                        if (trimmed) genres.add(trimmed);
+                    });
+                }
+            });
+            Array.from(genres).sort().forEach(g => {
+                const opt = document.createElement('option');
+                opt.value = g;
+                opt.textContent = g;
+                select.appendChild(opt);
+            });
+        }
+
+        function drawGenreChart(data) {
+            const counts = {};
+            data.forEach(item => {
+                // Try multiple possible column names for genres
+                const genres = item.listed_in || item.genre || item.genres || item.categories || '';
+                if (genres) {
+                    genres.toString().split(',').forEach(g => {
+                        const name = g.trim();
+                        if (name) {
+                            counts[name] = (counts[name] || 0) + 1;
+                        }
+                    });
+                }
+            });
+
+            const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 10);
+            const labels = sorted.map(e => e[0]);
+            const values = sorted.map(e => e[1]);
+
+            const ctx = document.getElementById('genreDistributionChart').getContext('2d');
+            if (genreChart) genreChart.destroy();
+
+            genreChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: generateColors(labels.length),
+                        borderColor: '#111',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { 
+                            display: true,
+                            position: 'bottom',
+                            labels: { color: '#e5e5e5', font: { size: 10 } }
+                        },
+                        datalabels: {
+                            color: '#fff',
+                            font: { weight: 'bold', size: 11 },
+                            formatter: (val, ctx) => {
+                                let sum = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                                let pct = (val * 100 / sum).toFixed(1);
+                                return pct > 3 ? pct + "%" : '';
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function drawTopRatedChart(data) {
+            const rated = data.filter(item => item.imdb_score && !isNaN(parseFloat(item.imdb_score)));
+            const top10 = rated.sort((a, b) => parseFloat(b.imdb_score) - parseFloat(a.imdb_score)).slice(0, 10);
+            
+            const labels = top10.map(item => item.title.length > 20 ? item.title.substring(0, 20) + '...' : item.title);
+            const scores = top10.map(item => parseFloat(item.imdb_score));
+
+            const ctx = document.getElementById('topRatedChart').getContext('2d');
+            if (topRatedChart) topRatedChart.destroy();
+
+            topRatedChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'IMDB Rating',
+                        data: scores,
+                        backgroundColor: 'rgba(229, 9, 20, 0.8)',
+                        borderColor: 'rgba(229, 9, 20, 1)',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        datalabels: {
+                            anchor: 'end',
+                            align: 'right',
+                            color: '#fff',
+                            font: { weight: 'bold', size: 11 },
+                            formatter: (val) => val.toFixed(1)
+                        }
+                    },
+                    scales: {
+                        x: {
+                            beginAtZero: true,
+                            max: 10,
+                            ticks: { color: '#999' },
+                            grid: { color: '#333' }
+                        },
+                        y: {
+                            ticks: { color: '#e5e5e5', font: { size: 11 } },
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        function drawShowsPerYearChart(data) {
+            const yearCounts = {};
+            data.forEach(item => {
+                const year = item.release_year || item.year;
+                if (year && year >= 1950) {
+                    yearCounts[year] = (yearCounts[year] || 0) + 1;
+                }
+            });
+
+            const sorted = Object.entries(yearCounts).sort((a, b) => parseInt(a[0]) - parseInt(b[0]));
+            const labels = sorted.map(e => e[0]);
+            const values = sorted.map(e => e[1]);
+
+            const ctx = document.getElementById('showsPerYearChart').getContext('2d');
+            if (showsPerYearChart) showsPerYearChart.destroy();
+
+            showsPerYearChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Releases',
+                        data: values,
+                        borderColor: 'rgba(229, 9, 20, 1)',
+                        backgroundColor: 'rgba(229, 9, 20, 0.2)',
+                        fill: true,
+                        tension: 0.4,
+                        borderWidth: 3,
+                        pointRadius: 0,
+                        pointHoverRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        datalabels: { display: false }
+                    },
+                    scales: {
+                        x: {
+                            ticks: { color: '#999', maxRotation: 45, minRotation: 45 },
+                            grid: { color: '#333' }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            ticks: { color: '#999' },
+                            grid: { color: '#333' }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderResults(data) {
+            const container = document.getElementById('filtered-results');
+            const header = document.getElementById('results-header');
+            
+            currentFilteredData = data;
+            const totalPages = Math.ceil(data.length / itemsPerPage);
+            
+            // Ensure current page is valid
+            if (currentPage > totalPages) currentPage = 1;
+            
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = startIndex + itemsPerPage;
+            const pageData = data.slice(startIndex, endIndex);
+            
+            header.textContent = `${data.length} Title${data.length !== 1 ? 's' : ''} Found (Page ${currentPage} of ${totalPages})`;
+            
+            if (data.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 col-span-full text-center py-8">No results found. Try different filters.</p>';
+                document.getElementById('pagination').classList.add('hidden');
+                return;
+            }
+
+            // Show pagination if more than one page
+            if (totalPages > 1) {
+                document.getElementById('pagination').classList.remove('hidden');
+                renderPagination(totalPages);
+            } else {
+                document.getElementById('pagination').classList.add('hidden');
+            }
+
+            // Render cards for current page
+            container.innerHTML = pageData.map((item, index) => {
+                const actualIndex = startIndex + index;
+                const title = item.title || item.name || 'Untitled';
+                const type = item.type || 'N/A';
+                const year = item.release_year || item.year || 'N/A';
+                const score = item.imdb_score || item.rating || item.score;
+                const genres = item.listed_in || item.genre || item.genres || 'Unknown';
+                const poster = item.poster || item.image || item.poster_url || item.image_url || '';
+                
+                return `
+                <div class="movie-card bg-gray-800 rounded-lg overflow-hidden border border-gray-700 cursor-pointer" data-card-index="${actualIndex}">
+                    <div class="aspect-[2/3] bg-gradient-to-br from-red-900/20 to-gray-900 flex items-center justify-center relative overflow-hidden">
+                        ${poster ? 
+                            `<img src="${poster}" alt="${title}" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                            <div class="absolute inset-0 bg-gradient-to-br from-red-900/20 to-gray-900 items-center justify-center p-4 text-center hidden">
+                                <div>
+                                    <p class="text-white font-bold text-sm mb-2 line-clamp-3">${title}</p>
+                                    ${score ? `<span class="inline-block bg-red-600 text-white px-2 py-1 rounded text-xs font-bold">★ ${parseFloat(score).toFixed(1)}</span>` : ''}
+                                </div>
+                            </div>` 
+                            : 
+                            `<div class="poster-placeholder p-4 text-center w-full h-full flex flex-col items-center justify-center">
+                                <div class="animate-pulse mb-2 text-gray-600">📽️</div>
+                                <p class="text-white font-bold text-sm mb-2 line-clamp-3">${title}</p>
+                                ${score ? `<span class="inline-block bg-red-600 text-white px-2 py-1 rounded text-xs font-bold">★ ${parseFloat(score).toFixed(1)}</span>` : ''}
+                            </div>`
+                        }
+                    </div>
+                    <div class="p-3 space-y-1">
+                        <p class="text-xs text-gray-400">${type} • ${year}</p>
+                        <p class="text-xs text-gray-500 line-clamp-1">${genres.toString().split(',')[0].trim()}</p>
+                    </div>
+                </div>
+            `}).join('');
+
+            // Scroll to top of results
+            document.getElementById('results-header').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+            // Fetch posters for items without them
+            if (TMDB_API_KEY && TMDB_API_KEY !== 'YOUR_TMDB_API_KEY_HERE') {
+                pageData.forEach(async (item, index) => {
+                    const actualIndex = startIndex + index;
+                    const poster = item.poster || item.image || item.poster_url || item.image_url;
+                    
+                    if (!poster) {
+                        const title = item.title || item.name;
+                        const year = item.release_year || item.year;
+                        const type = item.type;
+                        
+                        if (title) {
+                            const fetchedPoster = await fetchPoster(title, year, type);
+                            if (fetchedPoster) {
+                                updateCardPoster(actualIndex, fetchedPoster, title);
+                            }
+                            await delay(150);
+                        }
+                    }
+                });
+            }
+        }
+
+        function renderPagination(totalPages) {
+            const pageNumbers = document.getElementById('page-numbers');
+            const firstBtn = document.getElementById('first-page');
+            const prevBtn = document.getElementById('prev-page');
+            const nextBtn = document.getElementById('next-page');
+            const lastBtn = document.getElementById('last-page');
+
+            // Disable/enable buttons
+            firstBtn.disabled = currentPage === 1;
+            prevBtn.disabled = currentPage === 1;
+            nextBtn.disabled = currentPage === totalPages;
+            lastBtn.disabled = currentPage === totalPages;
+
+            // Generate page numbers (show max 5 pages at a time)
+            pageNumbers.innerHTML = '';
+            let startPage = Math.max(1, currentPage - 2);
+            let endPage = Math.min(totalPages, startPage + 4);
+            
+            if (endPage - startPage < 4) {
+                startPage = Math.max(1, endPage - 4);
+            }
+
+            for (let i = startPage; i <= endPage; i++) {
+                const pageBtn = document.createElement('button');
+                pageBtn.textContent = i;
+                pageBtn.className = `px-4 py-2 rounded-lg border border-gray-700 transition-colors ${
+                    i === currentPage 
+                        ? 'bg-red-600 text-white' 
+                        : 'bg-gray-800 hover:bg-gray-700 text-white'
+                }`;
+                pageBtn.addEventListener('click', () => goToPage(i));
+                pageNumbers.appendChild(pageBtn);
+            }
+        }
+
+        function goToPage(page) {
+            currentPage = page;
+            renderResults(currentFilteredData);
+        }
+
+        function setupPaginationListeners() {
+            document.getElementById('first-page').addEventListener('click', () => goToPage(1));
+            document.getElementById('prev-page').addEventListener('click', () => goToPage(currentPage - 1));
+            document.getElementById('next-page').addEventListener('click', () => goToPage(currentPage + 1));
+            document.getElementById('last-page').addEventListener('click', () => {
+                const totalPages = Math.ceil(currentFilteredData.length / itemsPerPage);
+                goToPage(totalPages);
+            });
+        }
+
+        function updateCardPoster(index, posterUrl, title) {
+            const card = document.querySelector(`[data-card-index="${index}"]`);
+            if (card) {
+                const placeholder = card.querySelector('.poster-placeholder');
+                if (placeholder) {
+                    placeholder.innerHTML = `<img src="${posterUrl}" alt="${title}" class="w-full h-full object-cover" onerror="this.remove();">`;
+                }
+            }
+        }
+
+        function applyFilters() {
+            const searchTerm = document.getElementById('search-input').value.toLowerCase();
+            const genreFilter = document.getElementById('genre-filter').value;
+            const yearFilter = document.getElementById('year-filter').value;
+
+            let filtered = netflixData;
+
+            if (searchTerm) {
+                filtered = filtered.filter(item => {
+                    const title = item.title || item.name || '';
+                    return title.toLowerCase().includes(searchTerm);
+                });
+            }
+
+            if (genreFilter) {
+                filtered = filtered.filter(item => {
+                    const genres = item.listed_in || item.genre || item.genres || item.categories || '';
+                    return genres.toString().includes(genreFilter);
+                });
+            }
+
+            if (yearFilter) {
+                filtered = filtered.filter(item => {
+                    const year = item.release_year || item.year;
+                    return year && year.toString() === yearFilter;
+                });
+            }
+
+            // Reset to first page when filters change
+            currentPage = 1;
+            
+            drawGenreChart(filtered);
+            drawTopRatedChart(filtered);
+            drawShowsPerYearChart(filtered);
+            renderResults(filtered);
+        }
+
+        function updateStatsSummary() {
+            const totalShows = netflixData.length;
+            const movies = netflixData.filter(item => item.type === 'Movie').length;
+            const tvShows = netflixData.filter(item => item.type === 'TV Show').length;
+            
+            document.getElementById('stats-summary').textContent = 
+                `${totalShows} total titles • ${movies} movies • ${tvShows} TV shows`;
+        }
+
+        async function init() {
+            try {
+                // Try CSV first, then JSON
+                const csvResponse = await fetch('netflix_with_posters.csv');
+                
+                if (csvResponse.ok) {
+                    const csvText = await csvResponse.text();
+                    
+                    Papa.parse(csvText, {
+                        header: true,
+                        dynamicTyping: true,
+                        skipEmptyLines: true,
+                        complete: function(results) {
+                            netflixData = results.data;
+                            initializeDashboard();
+                        },
+                        error: function(error) {
+                            console.error("CSV parsing error:", error);
+                            tryJSON();
+                        }
+                    });
+                } else {
+                    tryJSON();
+                }
+                
+            } catch (err) {
+                console.error("Failed to load data:", err);
+                tryJSON();
+            }
+        }
+
+        async function tryJSON() {
+            try {
+                const res = await fetch('netflix_with_posters.json');
+                netflixData = await res.json();
+                initializeDashboard();
+            } catch (err) {
+                console.error("Failed to load data:", err);
+                document.getElementById('filtered-results').innerHTML = 
+                    `<p class="text-red-500 col-span-full text-center py-8">Error: Could not load data file. Make sure either 'netflix_dataset.csv' or 'netflix_dataset.json' is in the same folder as this HTML file.</p>`;
+            }
+        }
+
+        function initializeDashboard() {
+            populateGenreFilter(netflixData);
+            drawGenreChart(netflixData);
+            drawTopRatedChart(netflixData);
+            drawShowsPerYearChart(netflixData);
+            renderResults(netflixData);
+            updateStatsSummary();
+            
+            setupPaginationListeners();
+            
+            document.getElementById('search-input').addEventListener('input', applyFilters);
+            document.getElementById('genre-filter').addEventListener('change', applyFilters);
+            document.getElementById('year-filter').addEventListener('input', applyFilters);
+            
+            document.getElementById('reset-filters').addEventListener('click', () => {
+                document.getElementById('search-input').value = '';
+                document.getElementById('genre-filter').value = '';
+                document.getElementById('year-filter').value = '';
+                currentPage = 1;
+                applyFilters();
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
